@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Търсачка за лаптопи</title>
+  <style>
+    :root {
+      --bg1: #6a11cb;
+      --bg2: #5d1d29;
+      --accent: #f39c12;
+      --accent-2: #e67e22;
+      --card: #444;
+      --text: #fff;
+      --muted: #bbb;
+      --danger: #d35400;
+    }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      color: var(--text);
+      background: linear-gradient(to right, var(--bg1), var(--bg2));
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      text-align: center;
+      padding: 28px 12px;
+      background: rgb(236,140,49);
+    }
+    header h1 { margin: 0 0 8px; }
+    .toolbar {
+      display: grid;
+      gap: 10px;
+      padding: 12px;
+      background: #333;
+      grid-template-columns: 1fr repeat(3, max-content);
+      align-items: center;
+    }
+    .toolbar input, .toolbar select {
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      width: 100%;
+    }
+    .toolbar .field { display: flex; gap: 8px; align-items: center; }
+    .toolbar button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .toolbar button:hover { background: var(--accent-2); }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 16px;
+      font-size: 14px;
+    }
+    .products {
+      padding: 18px;
+      display: grid;
+      gap: 18px;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    }
+    .card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card img {
+      width: 100%;
+      height: 180px;
+      object-fit: contain;
+      border-radius: 6px;
+      background: #222;
+    }
+    .card h3 { color: var(--accent); font-size: 16px; margin: 6px 0; }
+    .card .price { font-size: 15px; }
+    .card .source { color: var(--muted); font-size: 13px; }
+    .card a.btn {
+      margin-top: 6px;
+      display: inline-block;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: white;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .card a.btn:hover { background: var(--accent-2); }
+    .pagination {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      align-items: center;
+      padding: 18px;
+      flex-wrap: wrap;
+    }
+    .pagination button {
+      background: var(--accent);
+      border: none;
+      color: white;
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .pagination button:hover { background: var(--accent-2); }
+    .pagination .active { background: var(--danger); }
+    .empty { text-align: center; padding: 28px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Търсачка за лаптопи</h1>
+  </header>
+  <div class="toolbar">
+    <div class="field">
+      <label for="q">Търсене:</label>
+      <input id="q" type="text" placeholder="Търси…">
+    </div>
+    <div class="field">
+      <label for="min_price">Цена от:</label>
+      <input id="min_price" type="number" min="0" step="0.01" placeholder="мин">
+    </div>
+    <div class="field">
+      <label for="max_price">до:</label>
+      <input id="max_price" type="number" min="0" step="0.01" placeholder="макс">
+    </div>
+    <div class="field">
+      <label for="source">Източник:</label>
+      <select id="source">
+        <option value="">Всички</option>
+        <option value="newegg">Newegg</option>
+        <option value="laptopsdirect">LaptopsDirect</option>
+        <option value="technopolis">Technopolis</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="model">Модел:</label>
+      <select id="model">
+        <option value="">Всички</option>
+        <option value="Acer">Acer</option>
+        <option value="Apple">Apple</option>
+        <option value="Asus">Asus</option>
+        <option value="Dell">Dell</option>
+        <option value="HP">HP</option>
+        <option value="Lenovo">Lenovo</option>
+        <option value="MSI">MSI</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="sort">Сортиране:</label>
+      <select id="sort">
+        <!-- <option value=""></option> -->
+        <option value="price_asc">Цена ↑</option>
+        <option value="price_desc">Цена ↓</option>
+      </select>
+    </div>
+    <button id="searchBtn">Търси</button>
+  </div>
+
+  <div class="meta">
+    <div id="resultCount">Намерени: 0</div>
+    <div id="pageInfo">Страница 1</div>
+  </div>
+
+  <div class="products" id="results"></div>
+
+  <div class="pagination" id="pagination"></div>
+
+  <script>
+    const perPage = 24;
+    let state = { query: "", min_price: null, max_price: null, source: "", model: "", sort: "", page: 1, total_pages: 1, total_hits: 0 };
+
+    const qEl = document.getElementById("q");
+    const minEl = document.getElementById("min_price");
+    const maxEl = document.getElementById("max_price");
+    const sourceEl = document.getElementById("source");
+    const modelEl = document.getElementById("model");
+    const sortEl = document.getElementById("sort");
+    const btnEl = document.getElementById("searchBtn");
+
+    btnEl.addEventListener("click", () => {
+      state.page = 1;
+      state.query = qEl.value.trim();
+      state.min_price = minEl.value ? Number(minEl.value) : null;
+      state.max_price = maxEl.value ? Number(maxEl.value) : null;
+      state.source = sourceEl.value;
+      state.model = modelEl.value;
+      state.sort = sortEl.value;
+      loadResults();
+    });
+
+    qEl.addEventListener("keydown", (e) => { if (e.key === "Enter") btnEl.click(); });
+
+    async function loadResults() {
+      const params = new URLSearchParams();
+      if (state.query) params.set("query", state.query);
+      if (state.min_price !== null) params.set("min_price", state.min_price);
+      if (state.max_price !== null) params.set("max_price", state.max_price);
+      if (state.source) params.set("source", state.source);
+      if (state.model) params.set("model", state.model);
+      if (state.sort) params.set("sort", state.sort);
+      params.set("page", state.page);
+
+      const res = await fetch(`/search_api?${params.toString()}`);
+      const data = await res.json();
+
+      state.total_pages = data.total_pages || 1;
+      state.total_hits = data.total_hits || 0;
+      state.page = data.page || 1;
+
+      document.getElementById("resultCount").textContent = `Намерени: ${state.total_hits}`;
+      document.getElementById("pageInfo").textContent = `Страница ${state.page} от ${state.total_pages}`;
+
+      renderResults(data.results || []);
+      renderPagination();
+      updateUrl();
+    }
+
+    // function renderResults(results) {
+    //   const box = document.getElementById("results");
+    //   box.innerHTML = "";
+    //   if (!results.length) {
+    //     box.innerHTML = `<div class="empty">Няма резултати за тези критерии.</div>`;
+    //     return;
+    //   }
+    //   results.forEach(p => {
+    //     const card = document.createElement("div");
+    //     card.className = "card";
+    //     const image = p.image
+    //       ? `<img src="${p.image}" alt="product image" loading="lazy">`
+    //       : `<img src="" alt="product image" style="opacity:.15">`;
+    //     const price = p.price !== null && p.price !== undefined ? p.price : "—";
+    //     const source = p.source ? `<div class="source">Източник: ${p.source}</div>` : "";
+    //     card.innerHTML = `
+    //       ${image}
+    //       <h3 title="${p.name}">${p.name}</h3>
+    //       <div class="price"><strong>Цена:</strong> €${price}</div>
+    //       ${source}
+    //       <a class="btn" href="${p.link || '#'}" target="_blank" rel="noopener">Виж продукта</a>
+    //     `;
+    //     box.appendChild(card);
+    //   });
+    // }
+
+    function renderResults(results) {
+      const box = document.getElementById("results");
+      box.innerHTML = "";
+      if (!results.length) {
+        box.innerHTML = `<div class="empty">Няма резултати за тези критерии.</div>`;
+        return;
+      }
+      results.forEach(p => {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const image = p.image
+          ? `<img src="${p.image}" alt="product image" loading="lazy">`
+          : `<img src="" alt="product image" style="opacity:.15">`;
+
+        const price = p.price !== null && p.price !== undefined ? p.price : "—";
+
+        let currency = "";
+        if (p.source === "newegg") {
+          currency = "USD $";
+        } else if (p.source === "laptopsdirect") {
+          currency = "GBP £";
+        } else if (p.source === "technopolis") {
+          currency = "BGN";
+        }
+
+        const priceSite = p.price_site
+          ? `<div class="price-site" style="font-size:12px;color:#bbb;">
+              Цена от източника: ${p.price_site} ${currency}
+            </div>`
+          : "";
+
+        const source = p.source ? `<div class="source">Източник: ${p.source}</div>` : "";
+
+        card.innerHTML = `
+          ${image}
+          <h3 title="${p.name}">${p.name}</h3>
+          <div class="price"><strong>Цена:</strong> ${price} EUR €</div>
+          ${priceSite}
+          ${source}
+          <a class="btn" href="${p.link || '#'}" target="_blank" rel="noopener">Виж продукта</a>
+        `;
+
+        box.appendChild(card);
+      });
+    }
+
+    function renderPagination() {
+      const pag = document.getElementById("pagination");
+      pag.innerHTML = "";
+      if (state.total_pages <= 1) return;
+
+      const prev = document.createElement("button");
+      prev.textContent = "← Предишна";
+      prev.disabled = state.page <= 1;
+      prev.onclick = () => { if (state.page > 1) { state.page--; loadResults(); } };
+      pag.appendChild(prev);
+
+      const windowSize = 2;
+      const start = Math.max(1, state.page - windowSize);
+      const end = Math.min(state.total_pages, state.page + windowSize);
+
+      if (start > 1) addPageBtn(pag, 1);
+      if (start > 2) addEllipsis(pag);
+
+      for (let p = start; p <= end; p++) addPageBtn(pag, p, p === state.page);
+
+      if (end < state.total_pages - 1) addEllipsis(pag);
+      if (end < state.total_pages) addPageBtn(pag, state.total_pages);
+
+      const next = document.createElement("button");
+      next.textContent = "Следваща →";
+      next.disabled = state.page >= state.total_pages;
+      next.onclick = () => { if (state.page < state.total_pages) { state.page++; loadResults(); } };
+      pag.appendChild(next);
+    }
+
+    function addPageBtn(container, pageNum, active = false) {
+      const btn = document.createElement("button");
+      btn.textContent = pageNum;
+      if (active) btn.classList.add("active");
+      btn.onclick = () => { if (state.page !== pageNum) { state.page = pageNum; loadResults(); } };
+      container.appendChild(btn);
+    }
+
+    function addEllipsis(container) {
+      const span = document.createElement("span");
+      span.style.padding = "0 6px";
+      span.textContent = "…";
+      container.appendChild(span);
+    }
+
+    function updateUrl() {
+      const params = new URLSearchParams();
+      if (state.query) params.set("query", state.query);
+      if (state.min_price !== null) params.set("min_price", state.min_price);
+      if (state.max_price !== null) params.set("max_price", state.max_price);
+      if (state.sort) params.set("sort", state.sort);
+      params.set("page", state.page);
+      const newUrl = `${location.pathname}?${params.toString()}`;
+      history.replaceState(null, "", newUrl);
+    }
+
+    function bootstrapFromUrl() {
+      const p = new URLSearchParams(location.search);
+      state.query = p.get("query") || "";
+      state.min_price = p.get("min_price") ? Number(p.get("min_price")) : null;
+      state.max_price = p.get("max_price") ? Number(p.get("max_price")) : null;
+      state.source = p.get("source") || "";
+      state.model = p.get("model") || "";
+      state.sort = p.get("sort") || "";
+      state.page = p.get("page") ? Number(p.get("page")) : 1;
+      qEl.value = state.query;
+      if (state.min_price !== null) minEl.value = String(state.min_price);
+      if (state.max_price !== null) maxEl.value = String(state.max_price);
+      sourceEl.value = state.source;
+      modelEl.value = state.model;
+      sortEl.value = state.sort || "";
+    }
+
+    bootstrapFromUrl();
+    loadResults();
+  </script>
+</body>
+</html>
